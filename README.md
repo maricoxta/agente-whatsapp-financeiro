@@ -1,11 +1,23 @@
-# Agente Financeiro — WhatsApp → Planilha SGL
+# Agente Financeiro: WhatsApp → Planilha
 
-Recebe mensagens de despesas via WhatsApp e preenche automaticamente a aba
-**"3 - Despesas"** da planilha `SGL - 2026 Padrão Compartilhada.xlsx`:
+Mando uma despesa no WhatsApp (`mercado - crédito - R$48,03`) e ela vira uma linha na aba
+**"3 - Despesas"** da minha planilha de controle financeiro, sem abrir o Excel.
 
-- Coluna **Descrição** ← primeira palavra/frase da mensagem
-- Coluna **Valor Previsto** ← valor informado
-- Coluna **Data Vencimento** ← data em que a mensagem foi enviada
+> **Por que é interessante:** é uma ingestão orientada a eventos (webhook) que escreve num destino
+> "hostil", uma planilha cheia de fórmulas e validações. A decisão central foi **não reescrever o
+> arquivo**, e sim gravar pela automação COM do próprio Excel, para não corromper nada.
+
+| | |
+|---|---|
+| **Entrada** | Webhook da Meta Cloud API (WhatsApp) |
+| **Processamento** | Node/Express + parser com testes (`npm test`) |
+| **Destino** | Excel via COM (`pywin32`), na instância já aberta ou numa invisível |
+| **Custo** | R$ 0 (número de teste da Meta + ngrok gratuito com domínio estático) |
+
+O que vai para cada coluna:
+- **Descrição** ← primeira palavra ou frase da mensagem
+- **Valor Previsto** ← valor informado
+- **Data Vencimento** ← data em que a mensagem foi enviada
 
 Formatos de mensagem aceitos:
 ```
@@ -38,9 +50,9 @@ invisível, salva e fecha.
 
 ## Pré-requisitos
 
-- Node.js (já instalado nesta máquina)
-- Python com `pywin32` (já instalado nesta máquina)
-- Microsoft Excel instalado (já instalado nesta máquina)
+- Windows com Microsoft Excel
+- Node.js
+- Python com `pywin32`
 - Uma conta em [developers.facebook.com](https://developers.facebook.com)
 - [ngrok](https://ngrok.com/download) (ou similar) para expor o servidor local
   na internet, já que a Meta precisa alcançar seu webhook via HTTPS
@@ -61,7 +73,7 @@ invisível, salva e fecha.
 ## 2. Configurar o projeto
 
 ```powershell
-cd "C:\Users\Mariana\OneDrive\Agente Financeiro\agente-whatsapp"
+cd caminho\para\agente-whatsapp-financeiro
 copy .env.example .env
 ```
 
@@ -71,12 +83,13 @@ Edite `.env` e preencha:
 - `VERIFY_TOKEN` — invente uma senha qualquer (vai repetir no painel da Meta)
 - `ALLOWED_SENDER` — seu número em formato internacional, ex: `5511999999999`
   (recomendado, para que só suas mensagens sejam processadas)
-- `PLANILHA_PATH` — já vem preenchido apontando para a planilha SGL
+- `PLANILHA_PATH` — caminho completo da sua planilha
+- `NGROK_DOMAIN` — seu domínio estático do ngrok (etapa 4)
 
 ## 3. Rodar o servidor local
 
 ```powershell
-cd "C:\Users\Mariana\OneDrive\Agente Financeiro\agente-whatsapp"
+cd caminho\para\agente-whatsapp-financeiro
 npm install
 npm start
 ```
@@ -97,14 +110,13 @@ um **domínio estático** (grátis, 1 por conta):
    ngrok http --url=seu-nome.ngrok-free.dev 3000
    ```
 
-Neste projeto o domínio reservado é `anew-sugar-detest.ngrok-free.dev` (já
-configurado em `start-agent.ps1`).
+Coloque esse domínio em `NGROK_DOMAIN` no `.env`: o `start-agent.ps1` lê de lá.
 
 ## 5. Configurar o webhook na Meta
 
 1. Em **Casos de uso > Conectar no WhatsApp > Etapa 2. Configuração da
    produção**, clique em **Editar** no Webhook.
-2. **Callback URL**: `https://anew-sugar-detest.ngrok-free.dev/webhook`
+2. **Callback URL**: `https://seu-nome.ngrok-free.dev/webhook`
 3. **Verify Token**: o mesmo valor que você colocou em `VERIFY_TOKEN` no `.env`
 4. Clique em **Verificar e salvar** (a Meta chama o `GET /webhook` do servidor
    para confirmar).
@@ -135,11 +147,11 @@ inicialização do Windows:
 
 Ou seja: **basta manter o PC ligado e logado** — o agente sobe sozinho no
 login e se recupera de travamentos automaticamente. Os logs ficam em
-`agente-whatsapp/logs/` (`server.log`, `ngrok.log` e as versões `-err.log`).
+`logs/` (`server.log`, `ngrok.log` e as versões `-err.log`).
 
 Para rodar manualmente (sem esperar o login):
 ```powershell
-powershell -ExecutionPolicy Bypass -File "C:\Users\Mariana\OneDrive\Agente Financeiro\agente-whatsapp\start-agent.ps1"
+powershell -ExecutionPolicy Bypass -File .\start-agent.ps1
 ```
 
 Para remover a inicialização automática, apague o atalho `.lnk` mencionado
@@ -169,3 +181,12 @@ acima.
 ```powershell
 npm test
 ```
+
+## Limitações e próximos passos
+
+- **Depende do PC ligado**, porque a gravação usa o Excel local. O próximo passo natural é trocar
+  o destino por uma planilha na nuvem (Google Sheets API ou Microsoft Graph) e o servidor por uma
+  função serverless, eliminando o ngrok.
+- [ ] Validar a assinatura `X-Hub-Signature-256` da Meta no webhook. Hoje o filtro é só
+  `ALLOWED_SENDER`, e quem souber a URL pode forjar o remetente.
+- [ ] Gravar a forma de pagamento (crédito, débito, pix…), que hoje é reconhecida e descartada.
