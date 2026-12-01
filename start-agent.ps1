@@ -2,9 +2,17 @@
 # automaticamente se ele cair. Pensado para rodar como tarefa agendada no
 # login do Windows (veja README.md).
 
-$ProjectDir = "C:\Users\Mariana\OneDrive\Agente Financeiro\agente-whatsapp"
-$NgrokExe = "C:\Users\Mariana\AppData\Local\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe"
-$NgrokDomain = "anew-sugar-detest.ngrok-free.dev"
+# Tudo relativo à pasta deste script; o domínio do ngrok vem do .env (NGROK_DOMAIN).
+$ProjectDir = $PSScriptRoot
+$EnvFile = Join-Path $ProjectDir ".env"
+$NgrokDomain = $env:NGROK_DOMAIN
+if (-not $NgrokDomain -and (Test-Path $EnvFile)) {
+    $linha = Select-String -Path $EnvFile -Pattern '^\s*NGROK_DOMAIN\s*=\s*(.+)$' | Select-Object -First 1
+    if ($linha) { $NgrokDomain = $linha.Matches[0].Groups[1].Value.Trim() }
+}
+if (-not $NgrokDomain) { throw "Defina NGROK_DOMAIN no .env (ex.: seu-nome.ngrok-free.dev)" }
+# ngrok no PATH ou caminho explícito em NGROK_EXE
+$NgrokExe = if ($env:NGROK_EXE) { $env:NGROK_EXE } else { (Get-Command ngrok -ErrorAction Stop).Source }
 $LogDir = Join-Path $ProjectDir "logs"
 
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
